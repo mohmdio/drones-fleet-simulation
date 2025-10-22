@@ -1,0 +1,61 @@
+version: "3.9"
+
+services:
+  fleet-backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: fleet-backend:local
+    pull_policy: build
+    container_name: fleet-backend
+    volumes:
+      - ./data:/data
+    ports:
+      - "8888:8888"
+    restart: unless-stopped
+
+  fleet-frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    image: fleet-frontend:local
+    pull_policy: build
+    container_name: fleet-frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      - fleet-backend
+    restart: unless-stopped
+
+  fleet-analytics:
+    build:
+      context: ./analytics
+      dockerfile: Dockerfile
+    image: fleet-analytics:local
+    pull_policy: build
+    container_name: fleet-analytics
+    environment:
+      ANALYTICS_LOG_PATH: /data/events.log
+      POLL_SECONDS: "30"
+    volumes:
+      - ./data:/data:ro
+    command: ["python", "/analytics/analyse_flight_time.py"]
+    depends_on:
+      - fleet-backend
+    restart: unless-stopped
+
+  fleet-analytics-dashboard:
+    image: fleet-analytics:local
+    pull_policy: never
+    container_name: fleet-analytics-dashboard
+    environment:
+      ANALYTICS_LOG_PATH: /data/events.log
+    volumes:
+      - ./data:/data:ro
+    command: ["python", "-m", "streamlit", "run", "/analytics/dashboard_app.py",
+              "--server.port=8501", "--server.address=0.0.0.0"]
+    ports:
+      - "8501:8501"
+    depends_on:
+      - fleet-analytics
+    restart: unless-stopped
